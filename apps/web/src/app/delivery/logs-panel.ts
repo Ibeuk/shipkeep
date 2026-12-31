@@ -149,7 +149,14 @@ const LIMIT = 200;
             </div>
           } @empty {
             <p class="text-[13px] text-mute2" [attr.role]="loading() ? 'status' : null">
-              {{ (loading() ? 'Loading…' : 'No line in the last hour.') | t }}
+              {{
+                (loading()
+                  ? 'Loading…'
+                  : shownFiltered()
+                    ? 'Nothing matches.'
+                    : 'No line in the last hour.'
+                ) | t
+              }}
             </p>
           }
         </div>
@@ -183,6 +190,9 @@ export class LogsPanel {
   );
   protected readonly loading = signal(false);
   protected readonly failed = signal(false);
+  /** Whether the lines shown answer a submitted search or a stream filter. Typing alone and a
+   * failed read leave it as it was, so the empty message only follows a successful read. */
+  protected readonly shownFiltered = signal(false);
   protected readonly clock = clock;
   protected readonly key = lineKey;
   protected readonly leveled = leveled;
@@ -280,6 +290,7 @@ export class LogsPanel {
       // A fresh read says whether its period has a gap; a live read only adds one.
       if (fresh || notKept) this.notKept.set(notKept ?? null);
       this.lines.set(mergeLines(fresh ? [] : this.lines(), read.lines));
+      if (fresh) this.shownFiltered.set(text !== '' || stream !== undefined);
       this.shown = asking;
       this.resume = read.resume;
       this.failed.set(false);
