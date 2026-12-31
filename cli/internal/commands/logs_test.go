@@ -148,7 +148,7 @@ func TestFollowedLogsKeepIdenticalLinesFromDifferentSources(t *testing.T) {
 	if code := h.app.Run(ctx, logsArgs("--follow")); code != 0 {
 		t.Fatalf("exit %d after Ctrl+C: %s", code, h.err)
 	}
-	shown := strings.Split(strings.TrimSpace(h.out.String()), "\n")
+	shown := strings.Split(strings.TrimSuffix(h.out.String(), "\n"), "\n")
 	slices.Sort(shown)
 	stamp := now.Format("2006-01-02T15:04:05.000Z")
 	want := []string{stamp + " r0 stderr ready", stamp + " r0 stdout ready", stamp + " r1 stdout ready"}
