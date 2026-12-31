@@ -65,7 +65,12 @@ export interface PaletteEntry {
           />
           <span class="kbd text-dim">esc</span>
         </div>
-        <ul id="palette-results" role="listbox" class="max-h-[360px] overflow-y-auto p-1.5">
+        <ul
+          #results
+          id="palette-results"
+          role="listbox"
+          class="max-h-[360px] overflow-y-auto p-1.5"
+        >
           @for (entry of matches(); track $index) {
             <li
               role="option"
@@ -74,7 +79,7 @@ export interface PaletteEntry {
               class="flex cursor-pointer items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] text-fg3"
               [class.bg-sel]="$index === active()"
               [class.text-fg]="$index === active()"
-              (mouseenter)="active.set($index)"
+              (mousemove)="active.set($index)"
               (click)="open($index)"
               (keydown.enter)="open($index)"
               tabindex="-1"
@@ -110,6 +115,7 @@ export class CommandPalette {
   private readonly router = inject(Router);
   private readonly i18n = inject(I18n);
   private readonly search = viewChild.required<ElementRef<HTMLInputElement>>('search');
+  private readonly results = viewChild.required<ElementRef<HTMLUListElement>>('results');
   protected readonly query = signal('');
   protected readonly active = signal(0);
   protected readonly matches = computed(() => {
@@ -135,7 +141,15 @@ export class CommandPalette {
   protected move(event: Event, step: number): void {
     event.preventDefault();
     const count = this.matches().length;
-    if (count) this.active.set((this.active() + step + count) % count);
+    if (!count) return;
+    const next = (this.active() + step + count) % count;
+    this.active.set(next);
+    const option = this.results().nativeElement.querySelector<HTMLElement>(
+      `#palette-${String(next)}`,
+    );
+    if (typeof option?.scrollIntoView === 'function') {
+      option.scrollIntoView({ block: 'nearest' });
+    }
   }
 
   protected open(index: number): void {
