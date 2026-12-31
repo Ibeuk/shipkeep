@@ -32,6 +32,8 @@ type Query = Parameters<DeliveryApi['logs']>[2];
 interface Driven {
   load(asked: boolean): Promise<void>;
   choose(filter: 'all' | 'stdout' | 'stderr'): void;
+  search(): void;
+  text: { set(value: string): void };
   lines(): LogLine[];
 }
 
@@ -139,6 +141,45 @@ describe('the logs panel', () => {
     expect(tick?.stream).toBe('stderr');
     expect(tick?.from).toBeUndefined();
     expect(panel.lines().map((l) => l.stream)).toEqual(['stderr']);
+  });
+
+  it('says nothing matches only after a submitted search or a stream filter reads empty', async () => {
+    const empty = () => Promise.resolve({ kept: true, lines: [] });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const { panel, asked, element } = mount(empty);
+    await panel.load(true);
+    expect(element().textContent).toContain('No line in the last hour.');
+    // Typing alone leaves the message alone until the search is submitted.
+    panel.text.set('timeout');
+    expect(element().textContent).toContain('No line in the last hour.');
+    panel.search();
+    await settle();
+    expect(asked.at(-1)).toMatchObject({ text: 'timeout' });
+    expect(element().textContent).toContain('Nothing matches.');
+    expect(element().textContent).not.toContain('No line in the last hour.');
+    // Clearing the search and submitting it with All selected restores the original message.
+    panel.text.set('');
+    panel.search();
+    await settle();
+    expect(element().textContent).toContain('No line in the last hour.');
+    // A stream filter alone is enough, with no submitted text.
+    panel.choose('stderr');
+    await settle();
+    expect(asked.at(-1)).toMatchObject({ stream: 'stderr' });
+    expect(asked.at(-1)?.text).toBeUndefined();
+    expect(element().textContent).toContain('Nothing matches.');
+
+    // A database has no stream filter, and its submitted text search works the same way.
+    TestBed.resetTestingModule();
+    const database = mount(empty, { databaseId: '01900000-0000-7000-8000-0000000000b1' });
+    await database.panel.load(true);
+    expect(database.element().textContent).toContain('No line in the last hour.');
+    database.panel.text.set('timeout');
+    database.panel.search();
+    await settle();
+    expect(database.asked.at(-1)).toMatchObject({ text: 'timeout' });
+    expect(database.asked.at(-1)?.stream).toBeUndefined();
+    expect(database.element().textContent).toContain('Nothing matches.');
   });
 
   it('shows the level of a database’s lines, where an application has its stream', async () => {
