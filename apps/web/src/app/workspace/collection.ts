@@ -17,11 +17,12 @@ export class Collection<T> {
   /**
    * True when this refresh's list was loaded and applied: not failed, not superseded. A quiet
    * refresh of a loaded list (a page following its items) keeps them shown meanwhile, and keeps
-   * them on a failure too: the next one may succeed.
+   * them on a failure too: the next one may succeed. A quiet refresh after a failed first read
+   * likewise keeps its error shown until a read succeeds.
    */
   async refresh(quiet = false): Promise<boolean> {
     const revision = ++this.revision;
-    const keep = quiet && this.status() === 'ready';
+    const keep = quiet && this.status() !== 'loading';
     if (!keep) this.status.set('loading');
     try {
       const items = await this.load();
