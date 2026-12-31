@@ -78,6 +78,7 @@ export class OpenOrders {
     });
   });
   #loads = 0;
+  #organizationId: string | null = null;
 
   constructor() {
     effect(() => {
@@ -90,8 +91,13 @@ export class OpenOrders {
 
   private async load(organizationId: string): Promise<void> {
     const load = ++this.#loads;
-    // A role that may not read them, or a read that failed: the list of servers stands without it.
-    const orders = await this.api.orders(organizationId).catch(() => []);
-    if (load === this.#loads) this.orders.set(orders);
+    if (organizationId !== this.#organizationId) {
+      this.#organizationId = organizationId;
+      this.orders.set([]);
+    }
+    // A role that may not read them, or a read that failed: the orders already shown for this
+    // organization stay, since they cost money and a timed read must not hide them.
+    const orders = await this.api.orders(organizationId).catch(() => null);
+    if (load === this.#loads && orders) this.orders.set(orders);
   }
 }

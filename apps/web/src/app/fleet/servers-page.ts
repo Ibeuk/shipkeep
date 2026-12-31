@@ -211,8 +211,12 @@ export class ServersPage {
     const timer = setInterval(() => {
       this.now.set(Date.now());
     }, 1000);
+    const refresh = setInterval(() => {
+      void this.nodes.refresh(true);
+    }, 30_000);
     inject(DestroyRef).onDestroy(() => {
       clearInterval(timer);
+      clearInterval(refresh);
     });
   }
 }

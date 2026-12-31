@@ -219,6 +219,14 @@ describe('the servers: their list, adding one, and the page of each', () => {
     await harness.navigateByUrl(`/orgs/${organization}/servers${path}`);
     await settle();
   }
+  const nodeReads = () =>
+    requests.filter(({ method, path }) => method === 'GET' && path === `${BASE}/nodes`).length;
+  /** Shows the list again with its timers under the test's control. */
+  async function reopenWithFakeTimers(): Promise<void> {
+    await open('/new');
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await open('');
+  }
   const url = () => TestBed.inject(Router).url;
   const button = (label: string) =>
     [...element().querySelectorAll('button')].find((one) => one.textContent.trim() === label);
@@ -231,6 +239,91 @@ describe('the servers: their list, adding one, and the page of each', () => {
     expect(table).toContain('edge-1');
     expect(table).toContain('ready');
     expect(table).toContain('4 CPU · 8 GiB');
+  });
+
+  it('reads the list again every 30 seconds, so a status changes on its own', async () => {
+    try {
+      await reopenWithFakeTimers();
+      const reads = nodeReads();
+      nodes = [{ ...node, status: 'suspect' }, other];
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(nodeReads()).toBe(reads);
+      await vi.advanceTimersByTimeAsync(1_000);
+      await settle();
+      expect(nodeReads()).toBe(reads + 1);
+      const table =
+        element().querySelector('[role="region"][aria-label="Servers"]')?.textContent ?? '';
+      expect(table).toContain('suspect');
+      expect(table).not.toContain('Loading');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the list on screen when a timed read fails', async () => {
+    try {
+      await reopenWithFakeTimers();
+      routes[`GET ${BASE}/nodes`] = () => json({}, 500);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await settle();
+      const table =
+        element().querySelector('[role="region"][aria-label="Servers"]')?.textContent ?? '';
+      expect(table).toContain('edge-1');
+      expect(table).toContain('ready');
+      expect(table).not.toContain('Loading');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the orders shown when a timed orders read fails', async () => {
+    try {
+      const order = { ...ORDER, pairingId: null };
+      routes[`GET ${BASE}/server-orders`] = () => json({ items: [order] });
+      await reopenWithFakeTimers();
+      const orders = () =>
+        element().querySelector('section[aria-labelledby="open-orders-title"]')?.textContent ?? '';
+      expect(orders()).toContain('web-1');
+      routes[`GET ${BASE}/server-orders`] = () => json({}, 500);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await settle();
+      expect(orders()).toContain('web-1');
+      expect(element().querySelector('a[aria-label="Follow web-1"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the error of a failed first read while timed reads keep failing', async () => {
+    try {
+      await open('/new');
+      routes[`GET ${BASE}/nodes`] = () => json({}, 500);
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      await open('');
+      const alert = () =>
+        element().querySelector('[role="region"][aria-label="Servers"] [role="alert"]')
+          ?.textContent ?? '';
+      const shown = alert();
+      expect(shown).not.toBe('');
+      await vi.advanceTimersByTimeAsync(30_000);
+      await settle();
+      expect(alert()).toBe(shown);
+      expect(element().textContent).not.toContain('Loading…');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops reading the list once the page is left', async () => {
+    try {
+      await reopenWithFakeTimers();
+      await open('/new');
+      const reads = nodeReads();
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(nodeReads()).toBe(reads);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('only lists them: what is done to one, and its charts, are on its page', () => {
