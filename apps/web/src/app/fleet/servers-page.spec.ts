@@ -276,6 +276,24 @@ describe('the servers: their list, adding one, and the page of each', () => {
     }
   });
 
+  it('keeps the orders shown when a timed orders read fails', async () => {
+    try {
+      const order = { ...ORDER, pairingId: null };
+      routes[`GET ${BASE}/server-orders`] = () => json({ items: [order] });
+      await reopenWithFakeTimers();
+      const orders = () =>
+        element().querySelector('section[aria-labelledby="open-orders-title"]')?.textContent ?? '';
+      expect(orders()).toContain('web-1');
+      routes[`GET ${BASE}/server-orders`] = () => json({}, 500);
+      await vi.advanceTimersByTimeAsync(30_000);
+      await settle();
+      expect(orders()).toContain('web-1');
+      expect(element().querySelector('a[aria-label="Follow web-1"]')).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the error of a failed first read while timed reads keep failing', async () => {
     try {
       await open('/new');
